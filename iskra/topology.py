@@ -657,6 +657,15 @@ def face_index(
     return result
 
 
+_REDUCE_INITS = {
+    "sum": 0,
+    "prod": 1,
+    "mean": 0,
+    "amax": -float("inf"),
+    "amin": float("inf"),
+}
+
+
 def reduce_on_subface(
     data: torch.Tensor,
     faces: torch.Tensor,
@@ -811,16 +820,12 @@ def reduce_on_subface(
         )
 
     result_shape = (*batch_shape, n_subfaces, *data_shape)
-    # TODO: `scatter_reduce` runs with `include_self=True`, so these initial zeros
-    # take part in the reduction. Only `reduce="sum"` is correct today.
-    # _reduce_inits = {
-    #     "sum": 0,
-    #     "prod": 1,
-    #     "mean": 0,
-    #     "amax": -float("inf"),
-    #     "amin": float("inf"),
-    # }
-    result = torch.zeros(result_shape, dtype=data.dtype, device=data.device)
+    result = torch.full(
+        result_shape, _REDUCE_INITS[reduce], dtype=data.dtype, device=data.device
+    )
+    if reduce == "mean":
+        result_count = torch.zeros(result_shape, dtype=data.dtype, device=data.device)
+        one = torch.ones((), dtype=data.dtype, device=data.device)
     subface_gen = itertools.product(
         *(range(faces.shape[dim]) for dim in range(batch_ndim + 1, faces.ndim))
     )
@@ -836,9 +841,19 @@ def reduce_on_subface(
             *((slice(None, None),) * data_ndim),
         ]
 
-        result = result.scatter_reduce(
-            batch_ndim, face_slice, data_slice, reduce=reduce
-        )
+        if reduce == "mean":
+            result = result.scatter_reduce(
+                batch_ndim, face_slice, data_slice, reduce="sum"
+            )
+            result_count = result_count.scatter_reduce(
+                batch_ndim, face_slice, one.expand(data_slice.shape), reduce="sum"
+            )
+        else:
+            result = result.scatter_reduce(
+                batch_ndim, face_slice, data_slice, reduce=reduce
+            )
+    if reduce == "mean":
+        result = torch.where(result_count == 0.0, result, result / result_count)  # type: ignore
     if flatten_scalar_dim:
         result = result.squeeze(-1)
     return result
