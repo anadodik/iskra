@@ -16,7 +16,6 @@ dependencies:
       - ipympl
       # Testing:
       - pytest
-      - pytest-cases
       - pytest-cov
       # Documentation
       # Pin Sphinx stack: shape_tooltips + Napoleon Returns monkeypatch must be

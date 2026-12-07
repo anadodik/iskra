@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent / "ext"))
 project = "iskra ✨"
 copyright = "2022, Ana Dodik"
 author = "Ana Dodik"
-release = "0.0.1"
+release = "0.0.2"
 
 extensions = [
     "sphinx.ext.autodoc",
